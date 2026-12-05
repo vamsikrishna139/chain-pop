@@ -34,9 +34,31 @@ String _bannerUnitId() => defaultTargetPlatform == TargetPlatform.iOS
     ? bannerIosUnit
     : bannerAndroidUnit;
 
+/// Shape of [RewardedAd.load], injectable so tests can drive load callbacks.
+typedef RewardedAdLoader = Future<void> Function({
+  required String adUnitId,
+  required AdRequest request,
+  required RewardedAdLoadCallback rewardedAdLoadCallback,
+});
+
+/// Shape of [InterstitialAd.load].
+typedef InterstitialAdLoader = Future<void> Function({
+  required String adUnitId,
+  required AdRequest request,
+  required InterstitialAdLoadCallback adLoadCallback,
+});
+
 /// Live [AdService] using Google Mobile Ads (Android + iOS).
 final class GoogleMobileAdService implements AdService {
-  GoogleMobileAdService();
+  GoogleMobileAdService({
+    @visibleForTesting RewardedAdLoader rewardedLoader = RewardedAd.load,
+    @visibleForTesting
+    InterstitialAdLoader interstitialLoader = InterstitialAd.load,
+  })  : _loadRewardedAd = rewardedLoader,
+        _loadInterstitialAd = interstitialLoader;
+
+  final RewardedAdLoader _loadRewardedAd;
+  final InterstitialAdLoader _loadInterstitialAd;
 
   static Duration get _interstitialCooldown =>
       kDebugMode ? const Duration(seconds: 60) : const Duration(minutes: 5);
@@ -97,6 +119,12 @@ final class GoogleMobileAdService implements AdService {
   bool isRewardedReady(String placement) =>
       _rewardedByPlacement[placement] != null;
 
+  /// Waits for a load another caller started. That caller records a failure;
+  /// joiners must swallow it, or it escapes `unawaited` preloads as an
+  /// uncaught error that Crashlytics counts as a crash.
+  Future<void> _joinLoad(Future<void> load) =>
+      load.then<void>((_) {}, onError: (Object _) {});
+
   @override
   Future<void> preloadRewarded(String placement) async {
     if (_rewardedByPlacement[placement] != null) {
@@ -105,13 +133,13 @@ final class GoogleMobileAdService implements AdService {
     }
     if (_rewardedLoadsInFlight.containsKey(placement)) {
       adDebug('preloadRewarded($placement): awaiting in-flight load');
-      return _rewardedLoadsInFlight[placement]!.future;
+      return _joinLoad(_rewardedLoadsInFlight[placement]!.future);
     }
     final c = Completer<void>();
     _rewardedLoadsInFlight[placement] = c;
     adDebug('preloadRewarded($placement): load() unit=${_rewardedUnitId()}');
 
-    RewardedAd.load(
+    _loadRewardedAd(
       adUnitId: _rewardedUnitId(),
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
@@ -152,13 +180,13 @@ final class GoogleMobileAdService implements AdService {
     final inflight = _interstitialLoadInFlight;
     if (inflight != null) {
       adDebug('preloadInterstitial: awaiting in-flight load');
-      return inflight.future;
+      return _joinLoad(inflight.future);
     }
 
     final c = Completer<void>();
     _interstitialLoadInFlight = c;
     adDebug('preloadInterstitial: load() unit=${_interstitialUnitId()}');
-    InterstitialAd.load(
+    _loadInterstitialAd(
       adUnitId: _interstitialUnitId(),
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(

@@ -1,7 +1,15 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import 'crash_reporting.dart';
 import 'game_sfx.dart';
+
+/// A failed sound is cosmetic: record it as a Crashlytics non-fatal. Going
+/// through [FlutterError.reportError] would count it as a crash.
+void _reportAudioError(Object error, StackTrace stack, String context) {
+  debugPrint('Audio error $context: $error');
+  recordNonFatal(error, stack);
+}
 
 /// Contract used by [GameScreen] so tests can inject audio without platform plugins.
 abstract interface class GameAudioHandle {
@@ -114,14 +122,7 @@ class GameAudioController implements GameAudioHandle {
         await player.setPlaybackRate(rate);
       }
     } on Object catch (e, st) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: e,
-          stack: st,
-          library: 'chain_pop',
-          context: ErrorDescription('while playing $sfx'),
-        ),
-      );
+      _reportAudioError(e, st, 'while playing $sfx');
     }
   }
 
@@ -140,14 +141,7 @@ class GameAudioController implements GameAudioHandle {
       await _ambientPlayer.setVolume(_ambientVolume);
       await _ambientPlayer.play(AssetSource(_ambientAssetPath));
     } on Object catch (e, st) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: e,
-          stack: st,
-          library: 'chain_pop',
-          context: ErrorDescription('while starting ambient bed'),
-        ),
-      );
+      _reportAudioError(e, st, 'while starting ambient bed');
     }
   }
 
@@ -156,14 +150,7 @@ class GameAudioController implements GameAudioHandle {
     try {
       await _ambientPlayer.stop();
     } on Object catch (e, st) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: e,
-          stack: st,
-          library: 'chain_pop',
-          context: ErrorDescription('while stopping ambient bed'),
-        ),
-      );
+      _reportAudioError(e, st, 'while stopping ambient bed');
     }
   }
 
@@ -191,14 +178,7 @@ class GameAudioController implements GameAudioHandle {
       try {
         await _ambientPlayer.pause();
       } on Object catch (e, st) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: e,
-            stack: st,
-            library: 'chain_pop',
-            context: ErrorDescription('while pausing ambient bed'),
-          ),
-        );
+        _reportAudioError(e, st, 'while pausing ambient bed');
       }
       return;
     }
@@ -208,14 +188,7 @@ class GameAudioController implements GameAudioHandle {
     try {
       await _ambientPlayer.resume();
     } on Object catch (e, st) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: e,
-          stack: st,
-          library: 'chain_pop',
-          context: ErrorDescription('while resuming ambient bed'),
-        ),
-      );
+      _reportAudioError(e, st, 'while resuming ambient bed');
     }
   }
 
